@@ -107,6 +107,8 @@ video.mir{transform:scaleX(-1)}
 #gal button{border:0;padding:0;background:var(--bg2);border-radius:8px;overflow:hidden;aspect-ratio:2/3;box-shadow:0 4px 12px rgba(11,40,70,.12)}
 #gal img{width:100%;height:100%;object-fit:cover;display:block}
 
+#bigFlash{position:fixed;inset:0;z-index:30;background:#fff;opacity:0;pointer-events:none;transition:opacity .5s ease-out}
+#bigFlash.on{opacity:1;transition:opacity .07s ease-in}
 #mailSheet{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(11,40,70,.28);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 #mailSheet[hidden]{display:none}
 .mcard{width:min(560px,100%);background:#fff;border-radius:28px;padding:32px;box-shadow:0 30px 80px rgba(11,40,70,.3);display:flex;flex-direction:column;gap:20px}
@@ -210,6 +212,7 @@ video.mir{transform:scaleX(-1)}
     </div>
   </section>
 </div>
+<div id="bigFlash"></div>
 <div id="mailSheet" hidden>
   <div class="mcard" role="dialog" aria-label="Email your photo">
     <h2>Email your photo.</h2>
@@ -223,7 +226,7 @@ video.mir{transform:scaleX(-1)}
 <script>
 {
 const $ = s => document.querySelector(s);
-const DEF = {countdown:3, facing:'user', mirror:true, print:'share', idle:120, sound:true, mailUrl:''};
+const DEF = {countdown:3, facing:'user', mirror:true, print:'share', idle:120, sound:true, flash:true, mailUrl:''};
 let settings = {...DEF};
 let frame = null, stream = null, photos = [], cur = 0, single = false;
 let finalBlob = null, finalFile = null, finalUrl = null, finalCanvas = null, saved = false, busy = false;
@@ -459,9 +462,15 @@ async function shoot() {
     cd.textContent = i; cd.classList.remove('pop'); void cd.offsetWidth; cd.classList.add('pop');
     beep(660, .09); await sleep(1000);
   }
-  cd.textContent = ''; beep(1250, .14);
-  const f = $('#flash'); f.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
+  cd.textContent = '';
+  // Flash: the whole screen turns bright white to light up faces (like the iPhone front-camera flash),
+  // the photo is taken while it is lit, then it fades out.
+  const bf = $('#bigFlash');
+  if (settings.flash) { bf.classList.add('on'); await sleep(420); }
+  beep(1250, .14);
   photos[cur] = grab(frame.slots[cur]);
+  if (settings.flash) { await sleep(80); bf.classList.remove('on'); }
+  else { const f = $('#flash'); f.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on'))); }
   still.width = photos[cur].width; still.height = photos[cur].height;
   still.getContext('2d').drawImage(photos[cur], 0, 0);
   video.hidden = true; still.hidden = false;
@@ -558,6 +567,7 @@ const OPTS = [
   ['mirror', 'Mirror image', [[true, 'On'], [false, 'Off']]],
   ['print', 'Print using', [['share', 'Share sheet'], ['safari', 'Safari print']]],
   ['idle', 'Auto reset', [[60, '1 min'], [120, '2 min'], [300, '5 min'], [0, 'Never']]],
+  ['flash', 'Flash', [[true, 'On'], [false, 'Off']]],
   ['sound', 'Beeps', [[true, 'On'], [false, 'Off']]]
 ];
 function renderOpts() {
