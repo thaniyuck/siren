@@ -42,7 +42,7 @@ h1,h2{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","He
 #startSub{color:var(--mute);font-size:19px;margin:0}
 #startSub:empty{display:none}
 @media (orientation:portrait){#start{flex-direction:column;text-align:center}#startSheet{height:min(58vh,82vw)}#startText{align-items:center}}
-#gear{position:absolute;top:calc(16px + env(safe-area-inset-top));right:calc(16px + env(safe-area-inset-right));width:52px;height:52px;border-radius:50%;border:0;background:transparent;color:var(--mute);opacity:.28;font-size:26px;transition:all .3s}
+#gear{z-index:5;position:absolute;top:calc(16px + env(safe-area-inset-top));right:calc(16px + env(safe-area-inset-right));width:64px;height:64px;border-radius:50%;border:0;background:transparent;color:var(--mute);opacity:.28;font-size:28px;transition:all .25s}
 #gear.hold{opacity:1;background:var(--tint);color:var(--blue);transform:rotate(90deg)}
 #err{max-width:560px;background:#fff2f3;color:#8a1c2c;border-radius:18px;padding:16px 20px;text-align:left}
 
@@ -107,6 +107,16 @@ video.mir{transform:scaleX(-1)}
 #gal button{border:0;padding:0;background:var(--bg2);border-radius:8px;overflow:hidden;aspect-ratio:2/3;box-shadow:0 4px 12px rgba(11,40,70,.12)}
 #gal img{width:100%;height:100%;object-fit:cover;display:block}
 
+#mailSheet{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(11,40,70,.28);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+#mailSheet[hidden]{display:none}
+.mcard{width:min(560px,100%);background:#fff;border-radius:28px;padding:32px;box-shadow:0 30px 80px rgba(11,40,70,.3);display:flex;flex-direction:column;gap:20px}
+.mcard h2{font-size:36px}
+#mailTo{width:100%;font:inherit;font-size:24px;padding:18px 22px;border-radius:16px;border:2px solid var(--line);background:var(--bg2);color:var(--ink);outline:0;-webkit-user-select:text;user-select:text}
+#mailTo:focus{border-color:var(--blue);background:#fff}
+.macts{display:flex;gap:12px}.macts .btn{flex:1}
+#mailMsg{margin:0;font-size:19px;font-weight:600;color:var(--blue);text-align:center}
+#mailMsg:empty{display:none}#mailMsg.bad{color:#c0263d}
+.field{width:100%;font:inherit;font-size:17px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);-webkit-user-select:text;user-select:text}
 #printArea{display:none}
 @media print{
   html,body{background:#fff!important;height:auto;overflow:visible}
@@ -153,6 +163,7 @@ video.mir{transform:scaleX(-1)}
       <h2>Looking<br>good.</h2>
       <button class="btn pri" id="printBtn">Print</button>
       <div id="printNote" hidden>Printing…</div>
+      <button class="btn" id="emailBtn">Email</button>
       <button class="btn" id="again">Retake all</button>
       <button class="btn" id="done">Done</button>
     </div>
@@ -179,6 +190,14 @@ video.mir{transform:scaleX(-1)}
         <div id="opts"></div>
       </div>
       <div class="card" style="grid-column:1/-1">
+        <h3>Email</h3>
+        <div class="row" style="border:0;padding:0">
+          <input class="field" id="mailUrl" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Paste your Google Apps Script web app URL" style="flex:1 1 320px">
+          <div class="acts"><button class="btn pri sm" id="mailSave">Save</button><button class="btn sm" id="mailTest">Send test</button></div>
+        </div>
+        <div id="mailInfo" style="margin-top:12px"></div>
+      </div>
+      <div class="card" style="grid-column:1/-1">
         <div class="row" style="border:0;padding:0">
           <h3 style="margin:0">Prints <span id="galCount" style="color:var(--mute);font-weight:600"></span></h3>
           <div class="acts">
@@ -191,15 +210,23 @@ video.mir{transform:scaleX(-1)}
     </div>
   </section>
 </div>
+<div id="mailSheet" hidden>
+  <div class="mcard" role="dialog" aria-label="Email your photo">
+    <h2>Email your photo.</h2>
+    <input id="mailTo" type="email" inputmode="email" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="name@email.com">
+    <div class="macts"><button class="btn" id="mailCancel">Cancel</button><button class="btn pri" id="mailSend">Send</button></div>
+    <p id="mailMsg"></p>
+  </div>
+</div>
 <div id="printArea"><img id="printImg" alt=""></div>
 
 <script>
 {
 const $ = s => document.querySelector(s);
-const DEF = {countdown:3, facing:'user', mirror:true, print:'share', idle:120, sound:true};
+const DEF = {countdown:3, facing:'user', mirror:true, print:'share', idle:120, sound:true, mailUrl:''};
 let settings = {...DEF};
 let frame = null, stream = null, photos = [], cur = 0, single = false;
-let finalBlob = null, finalFile = null, finalUrl = null, saved = false, busy = false;
+let finalBlob = null, finalFile = null, finalUrl = null, finalCanvas = null, saved = false, busy = false;
 let last = Date.now(), screen = 'start', audio = null, wake = null, testFile = null, galUrls = [];
 const video = $('#cam'), still = $('#still');
 
@@ -213,8 +240,11 @@ let dbp = null;
 function db() {
   if (!dbp) dbp = new Promise((res, rej) => {
     try {
-      const r = indexedDB.open('photobooth', 1);
-      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('kv'); d.createObjectStore('prints', {autoIncrement: true}); };
+      const r = indexedDB.open('photobooth', 2);
+      r.onupgradeneeded = () => {
+        const d = r.result;
+        for (const [n, o] of [['kv'], ['prints', {autoIncrement: true}], ['outbox', {autoIncrement: true}]]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, o);
+      };
       r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
     } catch (e) { rej(e); }
   });
@@ -408,7 +438,7 @@ $('#start').addEventListener('click', async e => {
   busy = true; const ok = await startCam(); busy = false;
   if (!ok) return;
   photos = new Array(frame.slots.length).fill(null); cur = 0; single = false; saved = false;
-  shoot();
+  kvDel('pending'); shoot();
 });
 function renderDots() {
   $('#dots').innerHTML = frame.slots.map((_, i) => `<i class="${photos[i] ? 'done' : ''}${i === cur ? ' cur' : ''}"></i>`).join('');
@@ -457,8 +487,9 @@ $('#keep').addEventListener('click', () => {
 async function final() {
   busy = true; $('#keep').textContent = 'Preparing your print…';
   await sleep(30);
-  const c = compose();
+  const c = compose(); finalCanvas = c;
   finalBlob = await toBlob(c, 'image/jpeg', .93);
+  kvSet('pending', {blob: finalBlob, t: Date.now()});
   finalFile = new File([finalBlob], `photobooth-${stamp()}.jpg`, {type: 'image/jpeg'});
   if (finalUrl) URL.revokeObjectURL(finalUrl);
   finalUrl = URL.createObjectURL(finalBlob);
@@ -478,9 +509,12 @@ async function final() {
 /* ---------- printing ---------- */
 function printFile(file) {
   if (settings.print === 'share' && navigator.canShare && navigator.canShare({files: [file]})) {
-    navigator.share({files: [file]}).catch(() => {});
+    navigator.share({files: [file]}).catch(e => { if (e && e.name !== 'AbortError') safariPrint(file); });
     return;
   }
+  safariPrint(file);
+}
+function safariPrint(file) {
   const u = URL.createObjectURL(file), im = $('#printImg');
   im.onload = () => setTimeout(() => window.print(), 80);
   im.src = u;
@@ -493,10 +527,13 @@ $('#printBtn').addEventListener('click', () => {
 });
 $('#again').addEventListener('click', () => {
   if (!saved && finalBlob) { savePrint(finalBlob); saved = true; }
+  kvDel('pending');
   photos = photos.map(() => null); cur = 0; single = false; shoot();
 });
 function goStart() {
   if (screen === 'final' && !saved && finalBlob) { savePrint(finalBlob); saved = true; }
+  if (screen === 'final') kvDel('pending');
+  closeMail();
   $('#count').textContent = ''; show('start');
 }
 $('#done').addEventListener('click', goStart);
@@ -506,11 +543,15 @@ setInterval(() => {
 }, 3000);
 
 /* ---------- settings (press and hold the gear) ---------- */
-let holdT = null;
+// Settings open after three quick taps on the gear (a long press is swallowed by iPadOS).
+let taps = [];
 const gear = $('#gear');
-gear.addEventListener('pointerdown', e => { e.stopPropagation(); gear.classList.add('hold'); holdT = setTimeout(openSetup, 1500); });
-['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => gear.addEventListener(ev, () => { clearTimeout(holdT); gear.classList.remove('hold'); }));
-gear.addEventListener('click', e => e.stopPropagation());
+gear.addEventListener('click', e => {
+  e.stopPropagation();
+  const now = Date.now(); taps = taps.filter(t => now - t < 1500); taps.push(now);
+  gear.classList.add('hold'); setTimeout(() => gear.classList.remove('hold'), 250);
+  if (taps.length >= 3) { taps = []; openSetup(); }
+});
 const OPTS = [
   ['countdown', 'Countdown', [[3, '3 s'], [5, '5 s'], [10, '10 s']]],
   ['facing', 'Camera', [['user', 'Front'], ['environment', 'Back']]],
@@ -573,7 +614,7 @@ $('#clearAll').addEventListener('click', async e => {
   clearArmed = false; e.target.textContent = 'Delete all';
   await tx('prints', 'readwrite', s => s.clear()).catch(() => {}); renderGallery();
 });
-function openSetup() { gear.classList.remove('hold'); renderOpts(); renderFramePreview(); renderGallery(); show('setup'); }
+function openSetup() { gear.classList.remove('hold'); renderOpts(); renderFramePreview(); renderGallery(); renderMailSettings(); show('setup'); }
 $('#closeSetup').addEventListener('click', () => show('start'));
 $('#frameFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -587,12 +628,109 @@ $('#frameFile').addEventListener('change', async e => {
 $('#demoFrame').addEventListener('click', async () => { kvDel('frame'); applyFrame(await loadFrame(await defaultFrameBlob()), true); });
 $('#testPrint').addEventListener('click', () => { if (testFile) printFile(testFile); });
 
+/* ---------- email ---------- */
+// Sends the print as a PNG through the owner's Google Apps Script (MailApp). Without a URL it falls back to the share sheet (Mail app).
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+let mailCanvas = null;
+const mailMsg = (t, bad) => { const m = $('#mailMsg'); m.textContent = t; m.className = bad ? 'bad' : ''; };
+function openMail(canvas) {
+  mailCanvas = canvas; $('#mailTo').value = ''; mailMsg('');
+  $('#mailSend').disabled = false; $('#mailSheet').hidden = false;
+  setTimeout(() => $('#mailTo').focus(), 50);
+}
+function closeMail() { $('#mailSheet').hidden = true; $('#mailTo').blur(); }
+async function pngFile(canvas) {
+  const b = await toBlob(canvas, 'image/png');
+  return new File([b], `siren-photobooth-${stamp()}.png`, {type: 'image/png'});
+}
+async function postMail(item) {
+  const data = (await asDataUrl(item.blob)).split(',')[1];
+  const r = await fetch(settings.mailUrl, {method: 'POST', body: JSON.stringify({to: item.to, name: item.name, data})});
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'failed');
+}
+let pngCache = null;
+$('#emailBtn').addEventListener('click', async () => {
+  if (!finalCanvas) return;
+  if (settings.mailUrl) { openMail(finalCanvas); return; }
+  // No email service set: hand the PNG to the iPad's share sheet, where Mail is one tap away.
+  if (!pngCache || pngCache.c !== finalCanvas) pngCache = {c: finalCanvas, f: await pngFile(finalCanvas)};
+  if (navigator.canShare && navigator.canShare({files: [pngCache.f]})) navigator.share({files: [pngCache.f]}).catch(() => {});
+});
+$('#mailCancel').addEventListener('click', closeMail);
+$('#mailSheet').addEventListener('click', e => { if (e.target.id === 'mailSheet') closeMail(); });
+$('#mailTo').addEventListener('keydown', e => { if (e.key === 'Enter') $('#mailSend').click(); });
+$('#mailSend').addEventListener('click', async () => {
+  const to = $('#mailTo').value.trim();
+  if (!EMAIL_RE.test(to)) { mailMsg('Check the email address.', true); return; }
+  $('#mailSend').disabled = true; mailMsg('Sending…');
+  const f = await pngFile(mailCanvas), item = {to, name: f.name, blob: f};
+  try { await postMail(item); mailMsg('Sent ✓'); setTimeout(closeMail, 1400); }
+  catch (e) {
+    if (!navigator.onLine || e instanceof TypeError) {
+      await tx('outbox', 'readwrite', s => s.add(item)).catch(() => {});
+      mailMsg('Saved. It will send when the Wi‑Fi is back.'); setTimeout(closeMail, 2200);
+    } else { mailMsg('Could not send. Try again.', true); $('#mailSend').disabled = false; }
+  }
+});
+let flushing = false;
+async function flushOutbox() {
+  if (flushing || !settings.mailUrl || !navigator.onLine) return;
+  flushing = true;
+  try {
+    const d = await db();
+    const items = await new Promise((res, rej) => {
+      const out = [], t = d.transaction('outbox', 'readonly'), c = t.objectStore('outbox').openCursor();
+      c.onsuccess = () => { const k = c.result; if (k) { out.push({id: k.key, ...k.value}); k.continue(); } };
+      t.oncomplete = () => res(out); t.onerror = () => rej(t.error);
+    });
+    for (const it of items) {
+      try { await postMail(it); await tx('outbox', 'readwrite', s => s.delete(it.id)); } catch (e) { break; }
+    }
+  } catch (e) {}
+  flushing = false;
+}
+setInterval(flushOutbox, 30000);
+addEventListener('online', flushOutbox);
+async function renderMailSettings() {
+  $('#mailUrl').value = settings.mailUrl || '';
+  let n = 0;
+  try { n = await tx('outbox', 'readonly', s => s.count()); } catch (e) {}
+  $('#mailInfo').textContent = (settings.mailUrl ? 'Email is on' : 'Email is off · the Email button opens the share sheet') + (n ? ` · ${n} waiting to send` : '');
+}
+$('#mailSave').addEventListener('click', () => {
+  const u = $('#mailUrl').value.trim();
+  if (u && !/^https:\/\/script\.google(usercontent)?\.com\//.test(u)) { $('#mailInfo').textContent = 'That is not a Google Apps Script link.'; return; }
+  settings.mailUrl = u; kvSet('settings', settings); renderMailSettings(); flushOutbox();
+});
+$('#mailTest').addEventListener('click', () => {
+  if (!settings.mailUrl) { $('#mailInfo').textContent = 'Paste and save the link first.'; return; }
+  openMail(compose(placeholder));
+});
+
+/* ---------- resume after an iPad reload ---------- */
+async function resumePending() {
+  const p = await kvGet('pending');
+  if (!p || !p.blob || Date.now() - p.t > 15 * 60 * 1000) return;
+  const url = await asDataUrl(p.blob), im = new Image(); im.src = url; await im.decode();
+  const c = cv(im.naturalWidth, im.naturalHeight); c.getContext('2d').drawImage(im, 0, 0);
+  finalCanvas = c; finalBlob = p.blob;
+  finalFile = new File([finalBlob], `photobooth-${stamp()}.jpg`, {type: 'image/jpeg'});
+  if (finalUrl) URL.revokeObjectURL(finalUrl);
+  finalUrl = URL.createObjectURL(finalBlob); $('#finalImg').src = finalUrl;
+  $('#sheet').querySelectorAll('.hot').forEach(h => h.remove());
+  photos = new Array(frame.slots.length).fill(null); cur = 0; single = false; saved = false;
+  $('#printNote').hidden = true; show('final');
+}
+
 /* ---------- boot ---------- */
 (async () => {
   try { const s = await kvGet('settings'); if (s) settings = {...DEF, ...s}; } catch (e) {}
   let fb; try { fb = await kvGet('frame'); } catch (e) {}
   try { await applyFrame(await loadFrame(fb || await defaultFrameBlob()), !fb); }
   catch (e) { try { await applyFrame(await loadFrame(await toBlob(makeDemo())), true); } catch (e2) { $('#startSub').textContent = 'Open this from its https:// link.'; } }
+  try { await resumePending(); } catch (e) {}
+  flushOutbox();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
