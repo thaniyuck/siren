@@ -1,81 +1,602 @@
-<!doctype html>
-<html lang="id">
+<!DOCTYPE html>
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="robots" content="noindex, nofollow">
-  <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
-  <meta name="theme-color" content="#f1f5f8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#06111b" media="(prefers-color-scheme: dark)">
-  <title>SIREN</title>
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Photobooth">
+<meta name="theme-color" content="#ffffff">
+<title>SIREN Photobooth</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style id="pageSize">@page{size:4in 6in;margin:0}</style>
+<style>
+/* SIREN blue and white, Apple-inspired: system type, generous space, few words */
+:root{--bg:#ffffff;--bg2:#f2f6fb;--ink:#0b2846;--mute:#5b6b82;--blue:#138acf;--blue2:#0f74b0;--cyan:#20c5de;--sky:#b5e6fc;--tint:#e7f3fc;--line:#dce4ee;--track:#e3e9f1}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
+  font:19px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+#app{position:fixed;inset:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;padding:inherit}
+.screen.on{display:flex}
+button{font:inherit;color:inherit;cursor:pointer}
+h1,h2{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:700;letter-spacing:-.022em;line-height:1.05}
+.btn{min-height:60px;padding:0 34px;border-radius:999px;border:0;background:var(--tint);color:var(--blue);font-size:20px;font-weight:600;letter-spacing:-.01em;transition:transform .12s,background .2s}
+.btn.pri{background:var(--blue);color:#fff}
+.btn.pri:active{background:var(--blue2)}
+.btn.sm{min-height:46px;padding:0 22px;font-size:17px}
+.btn:active{transform:scale(.97)}
+
+/* start */
+#start{display:none;flex-direction:row;align-items:center;justify-content:center;gap:clamp(32px,6vw,96px);padding:40px;cursor:pointer;
+  background:radial-gradient(120% 90% at 85% 10%,#e3f3fd 0,rgba(227,243,253,0) 60%),linear-gradient(180deg,#fff 0,#f2f7fc 100%)}
+#start.on{display:flex}
+#startSheet{height:min(74vh,82vw);width:auto;border-radius:14px;background:#fff;box-shadow:0 2px 6px rgba(11,40,70,.06),0 30px 70px rgba(11,40,70,.18);transform:rotate(-2.5deg)}
+#startText{display:flex;flex-direction:column;align-items:flex-start;gap:28px}
+#start h1{font-size:clamp(48px,6.4vw,84px)}
+#start h1 span{color:var(--blue)}
+#startBtn{min-height:72px;padding:0 54px;font-size:24px}
+#startSub{color:var(--mute);font-size:19px;margin:0}
+#startSub:empty{display:none}
+@media (orientation:portrait){#start{flex-direction:column;text-align:center}#startSheet{height:min(58vh,82vw)}#startText{align-items:center}}
+#gear{position:absolute;top:calc(16px + env(safe-area-inset-top));right:calc(16px + env(safe-area-inset-right));width:52px;height:52px;border-radius:50%;border:0;background:transparent;color:var(--mute);opacity:.28;font-size:26px;transition:all .3s}
+#gear.hold{opacity:1;background:var(--tint);color:var(--blue);transform:rotate(90deg)}
+#err{max-width:560px;background:#fff2f3;color:#8a1c2c;border-radius:18px;padding:16px 20px;text-align:left}
+
+/* shoot */
+#shoot{padding:22px 28px 26px;background:var(--bg)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:6px 4px 18px}
+#step{font-size:32px}
+#dots{display:flex;gap:10px}
+#dots i{width:12px;height:12px;border-radius:50%;background:var(--track);transition:all .25s}
+#dots i.done{background:var(--cyan)}#dots i.cur{background:var(--blue);width:30px;border-radius:6px}
+#stageWrap{flex:1;position:relative}
+#stage{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:hidden;border-radius:28px;background:#0b2846;box-shadow:0 30px 70px rgba(11,40,70,.22)}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+video.mir{transform:scaleX(-1)}
+#count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 min(34vmin,250px)/1 -apple-system,BlinkMacSystemFont,"SF Pro Display",Helvetica,Arial,sans-serif;letter-spacing:-.04em;color:#fff;text-shadow:0 8px 40px rgba(11,40,70,.45);pointer-events:none}
+#count.pop{animation:pop .9s cubic-bezier(.2,.8,.2,1)}
+@keyframes pop{0%{transform:scale(1.35);opacity:0}25%{opacity:1}100%{transform:scale(.92);opacity:.9}}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .5s}
+#flash.on{opacity:1;transition:none}
+#hint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);font-size:22px;font-weight:600;color:var(--ink);background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);padding:12px 26px;border-radius:999px}
+#hint:empty{display:none}
+.bar{position:relative;z-index:1;display:flex;justify-content:center;gap:16px;padding-top:22px;min-height:84px}
+.bar .btn{min-width:200px}
+
+/* final */
+#final{display:none;padding:28px;gap:36px;background:var(--bg2)}
+#final.on{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr)}
+#sheetWrap{position:relative}
+#sheet{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:10px;overflow:hidden;background:#fff;box-shadow:0 2px 6px rgba(11,40,70,.06),0 30px 70px rgba(11,40,70,.2)}
+#sheet img{display:block;width:100%;height:100%}
+.hot{position:absolute;border:0;background:transparent;padding:0}
+.hot span{position:absolute;left:12px;top:12px;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:var(--blue);font-size:16px;font-weight:600;padding:8px 16px;border-radius:999px;box-shadow:0 4px 14px rgba(11,40,70,.15)}
+.hot:active{background:rgba(19,138,207,.18)}
+#side{display:flex;flex-direction:column;justify-content:center;gap:14px;max-width:420px}
+#side h2{font-size:54px;margin-bottom:18px}
+#side .btn{width:100%}
+#printNote{color:var(--blue);font-weight:600;font-size:20px;text-align:center;padding:6px 0}
+@media (orientation:portrait){#final.on{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}#side{max-width:none;flex-direction:row;flex-wrap:wrap;justify-content:center}#side h2,#printNote{width:100%;text-align:center}#side h2{font-size:40px;margin:0 0 6px}#side .btn{width:auto;flex:1 1 180px}}
+
+/* setup: iOS Settings style */
+#setup{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:28px max(24px,5vw) 60px;display:none;background:var(--bg2);-webkit-user-select:text;user-select:text}
+#setup.on{display:block}
+.shead{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+.shead h2{font-size:40px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+@media (max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:#fff;border-radius:20px;padding:22px}
+.card h3{margin:0 0 14px;font-size:22px;font-weight:700;letter-spacing:-.01em}
+#framePrev{width:100%;max-height:50vh;object-fit:contain;background:var(--bg2);border-radius:12px;display:block}
+#frameInfo{margin:14px 0}
+#frameInfo.bad{color:#c0263d}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.row:first-child{border-top:0;padding-top:0}
+.seg{display:flex;background:var(--track);border-radius:12px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;border-radius:9px;padding:8px 16px;font-size:16px;font-weight:600;color:var(--ink)}
+.seg button.on{background:#fff;box-shadow:0 2px 8px rgba(11,40,70,.14);color:var(--blue)}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.file{position:relative;overflow:hidden;display:inline-flex;align-items:center}
+.file input{position:absolute;inset:0;opacity:0;font-size:100px;cursor:pointer}
+#gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px;margin-top:16px}
+#gal:empty{display:none}
+#gal button{border:0;padding:0;background:var(--bg2);border-radius:8px;overflow:hidden;aspect-ratio:2/3;box-shadow:0 4px 12px rgba(11,40,70,.12)}
+#gal img{width:100%;height:100%;object-fit:cover;display:block}
+
+#printArea{display:none}
+@media print{
+  html,body{background:#fff!important;height:auto;overflow:visible}
+  #app{display:none!important}
+  #printArea{display:block!important}
+  #printArea img{display:block;width:100%;height:auto}
+}
+</style>
 </head>
 <body>
-  <main id="app" class="viz-root" aria-live="polite">
-    <header class="brand">
-      <picture>
-        <source srcset="logo-dark.svg" media="(prefers-color-scheme: dark)">
-        <img src="logo.svg" alt="SIREN" class="logo">
-      </picture>
-      <span class="brand-sub">Ringkasan pasien</span>
-    </header>
+<div id="app">
 
-    <section id="state" class="card state">
-      <p>Membuka data pasien…</p>
-    </section>
+  <section id="start" class="screen on" aria-label="Start">
+    <button id="gear" aria-label="Settings (press and hold)">⚙︎</button>
+    <img id="startSheet" alt="Print preview">
+    <div id="startText">
+      <h1>Strike<br>a <span>pose.</span></h1>
+      <button class="btn pri" id="startBtn">Start</button>
+      <p id="startSub"></p>
+      <div id="err" hidden></div>
+    </div>
+  </section>
 
-    <section id="patient" hidden>
-      <div class="card summary">
-        <h1 id="name"></h1>
-        <p id="ident" class="ident muted"></p>
-        <div id="colour-block" class="colour-block">
-          <span id="colour-icon" aria-hidden="true"></span>
-          <span id="colour-text"></span>
-        </div>
-        <dl class="facts">
-          <div><dt>NEWS2</dt><dd id="news2"></dd></div>
-          <div><dt>START awal</dt><dd id="start-colour"></dd></div>
-          <div><dt>Usia, kelamin</dt><dd id="who"></dd></div>
-          <div><dt>Kesadaran</dt><dd id="acvpu"></dd></div>
-          <div><dt>Oksigen</dt><dd id="oxygen"></dd></div>
-          <div><dt>Nyeri</dt><dd id="pain"></dd></div>
-        </dl>
-        <p class="complaint"><span class="muted">Keluhan</span> <span id="complaint"></span></p>
-        <p id="asof" class="asof"></p>
+  <section id="shoot" class="screen" aria-label="Taking photos">
+    <div class="top"><h2 id="step">Photo 1 of 1</h2><div id="dots"></div></div>
+    <div id="stageWrap">
+      <div id="stage">
+        <video id="cam" playsinline muted autoplay></video>
+        <canvas id="still" hidden></canvas>
+        <div id="count"></div>
+        <div id="hint"></div>
+        <div id="flash"></div>
       </div>
+    </div>
+    <div class="bar" id="reviewBar" style="visibility:hidden">
+      <button class="btn" id="retake">Retake</button>
+      <button class="btn pri" id="keep">Next</button>
+    </div>
+  </section>
 
+  <section id="final" class="screen" aria-label="Your print">
+    <div id="sheetWrap"><div id="sheet"><img id="finalImg" alt="Your photo print"></div></div>
+    <div id="side">
+      <h2>Looking<br>good.</h2>
+      <button class="btn pri" id="printBtn">Print</button>
+      <div id="printNote" hidden>Printing…</div>
+      <button class="btn" id="again">Retake all</button>
+      <button class="btn" id="done">Done</button>
+    </div>
+  </section>
+
+  <section id="setup" class="screen" aria-label="Settings">
+    <div class="shead">
+      <h2>Settings</h2>
+      <button class="btn pri sm" id="closeSetup">Done</button>
+    </div>
+    <div class="grid">
       <div class="card">
-        <h2>Kondisi saat ini dan terburuk</h2>
-        <div class="table-wrap"><table id="compare" class="compare"></table></div>
-      </div>
-
-      <div id="alerts" class="card alerts" hidden>
-        <h2>Peringatan selama transport</h2>
-        <ul id="alert-list"></ul>
-      </div>
-
-      <div class="card">
-        <div class="chart-head">
-          <h2>Tren</h2>
-          <span id="cursor-time" class="muted"></span>
+        <h3>Frame</h3>
+        <img id="framePrev" alt="Frame with detected photo windows">
+        <div id="frameInfo"></div>
+        <div class="acts">
+          <label class="btn pri sm file">Upload frame<input type="file" id="frameFile" accept="image/png"></label>
+          <button class="btn sm" id="demoFrame">Use default frame</button>
+          <button class="btn sm" id="testPrint">Test print</button>
         </div>
-        <div id="charts"></div>
       </div>
+      <div class="card">
+        <h3>Booth</h3>
+        <div id="opts"></div>
+      </div>
+      <div class="card" style="grid-column:1/-1">
+        <div class="row" style="border:0;padding:0">
+          <h3 style="margin:0">Prints <span id="galCount" style="color:var(--mute);font-weight:600"></span></h3>
+          <div class="acts">
+            <button class="btn sm" id="exportAll">Save all to Photos</button>
+            <button class="btn sm" id="clearAll">Delete all</button>
+          </div>
+        </div>
+        <div id="gal"></div>
+      </div>
+    </div>
+  </section>
+</div>
+<div id="printArea"><img id="printImg" alt=""></div>
 
-      <details class="card">
-        <summary>Tabel data</summary>
-        <div class="table-wrap"><table id="table"></table></div>
-      </details>
+<script>
+{
+const $ = s => document.querySelector(s);
+const DEF = {countdown:3, facing:'user', mirror:true, print:'share', idle:120, sound:true};
+let settings = {...DEF};
+let frame = null, stream = null, photos = [], cur = 0, single = false;
+let finalBlob = null, finalFile = null, finalUrl = null, saved = false, busy = false;
+let last = Date.now(), screen = 'start', audio = null, wake = null, testFile = null, galUrls = [];
+const video = $('#cam'), still = $('#still');
 
-      <footer class="foot muted">
-        <p>Alat bantu keputusan, bukan pengganti penilaian klinis.</p>
-      </footer>
-    </section>
-  </main>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const cv = (w, h) => { const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h); return c; };
+const toBlob = (c, t = 'image/png', q) => new Promise(r => c.toBlob(r, t, q));
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+
+/* ---------- storage (IndexedDB, best effort) ---------- */
+let dbp = null;
+function db() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open('photobooth', 1);
+      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('kv'); d.createObjectStore('prints', {autoIncrement: true}); };
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    } catch (e) { rej(e); }
+  });
+  return dbp;
+}
+async function tx(store, mode, fn) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction(store, mode); const r = fn(t.objectStore(store));
+    t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error);
+  });
+}
+const kvGet = k => tx('kv', 'readonly', s => s.get(k)).catch(() => undefined);
+const kvSet = (k, v) => tx('kv', 'readwrite', s => s.put(v, k)).catch(() => {});
+const kvDel = k => tx('kv', 'readwrite', s => s.delete(k)).catch(() => {});
+const savePrint = b => tx('prints', 'readwrite', s => s.add({blob: b, t: Date.now()})).catch(() => {});
+async function listPrints() {
+  try {
+    const d = await db();
+    return await new Promise((res, rej) => {
+      const out = [], t = d.transaction('prints', 'readonly'), c = t.objectStore('prints').openCursor();
+      c.onsuccess = () => { const k = c.result; if (k) { out.push({id: k.key, ...k.value}); k.continue(); } };
+      t.oncomplete = () => res(out.reverse()); t.onerror = () => rej(t.error);
+    });
+  } catch (e) { return []; }
+}
+
+/* ---------- frame: load + detect transparent windows ---------- */
+function detectSlots(img) {
+  const W = img.naturalWidth, H = img.naturalHeight, s = Math.min(1, 500 / Math.max(W, H));
+  const w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s));
+  const c = cv(w, h), x = c.getContext('2d', {willReadFrequently: true});
+  x.drawImage(img, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, seen = new Uint8Array(w * h), q = new Int32Array(w * h), found = [];
+  const open = j => !seen[j] && d[j * 4 + 3] < 128;
+  for (let i = 0; i < w * h; i++) {
+    if (!open(i)) continue;
+    let head = 0, tail = 0, n = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+    q[tail++] = i; seen[i] = 1;
+    while (head < tail) {
+      const p = q[head++], px = p % w, py = (p / w) | 0; n++;
+      if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+      if (px > 0 && open(p - 1)) { seen[p - 1] = 1; q[tail++] = p - 1; }
+      if (px < w - 1 && open(p + 1)) { seen[p + 1] = 1; q[tail++] = p + 1; }
+      if (py > 0 && open(p - w)) { seen[p - w] = 1; q[tail++] = p - w; }
+      if (py < h - 1 && open(p + w)) { seen[p + w] = 1; q[tail++] = p + w; }
+    }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    if (n >= w * h * 0.004 && bw * bh < w * h * 0.95) found.push({x: x0, y: y0, w: bw, h: bh});
+  }
+  const pad = 1 / s;
+  const slots = found.map(b => {
+    const x = Math.max(0, b.x / s - pad), y = Math.max(0, b.y / s - pad);
+    return {x: Math.round(x), y: Math.round(y), w: Math.round(Math.min(W - x, b.w / s + 2 * pad)), h: Math.round(Math.min(H - y, b.h / s + 2 * pad))};
+  }).sort((a, b) => a.y - b.y);
+  const rows = [];
+  for (const sl of slots) {
+    const r = rows.find(r => Math.abs((r[0].y + r[0].h / 2) - (sl.y + sl.h / 2)) < Math.min(r[0].h, sl.h) / 2);
+    r ? r.push(sl) : rows.push([sl]);
+  }
+  return rows.flatMap(r => r.sort((a, b) => a.x - b.x));
+}
+const asDataUrl = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+async function loadFrame(blob) {
+  let url = await asDataUrl(blob), img = new Image();
+  img.src = url; await img.decode();
+  // Big exports (e.g. 4724 x 7087 from a design app) exceed the iPad's canvas limit: shrink to 4R at 300 dpi.
+  const big = Math.max(img.naturalWidth, img.naturalHeight);
+  if (big > 1800) {
+    const k = 1800 / big, c = cv(img.naturalWidth * k, img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    blob = await toBlob(c); url = await asDataUrl(blob); img = new Image(); img.src = url; await img.decode();
+  }
+  return {img, url, blob, W: img.naturalWidth, H: img.naturalHeight, slots: detectSlots(img)};
+}
+function makeDemo() {
+  const W = 1200, H = 1800, c = cv(W, H), x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#24204a'); g.addColorStop(1, '#5a2147');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const m = 80, gap = 40, sw = (W - 2 * m - gap) / 2, sh = sw * 4 / 3;
+  x.globalCompositeOperation = 'destination-out'; x.fillStyle = '#000';
+  for (let r = 0; r < 2; r++) for (let k = 0; k < 2; k++) {
+    const X = m + k * (sw + gap), Y = m + r * (sh + gap);
+    x.beginPath(); x.roundRect ? x.roundRect(X, Y, sw, sh, 22) : x.rect(X, Y, sw, sh); x.fill();
+  }
+  x.globalCompositeOperation = 'source-over'; x.fillStyle = '#fff'; x.textAlign = 'center';
+  x.font = '800 104px -apple-system, Helvetica, Arial, sans-serif'; x.fillText('PHOTOBOOTH', W / 2, 1610);
+  x.font = '500 38px -apple-system, Helvetica, Arial, sans-serif'; x.globalAlpha = .75;
+  x.fillText('Demo frame · upload your own in settings', W / 2, 1690);
+  return c;
+}
+async function defaultFrameBlob() {
+  try { const r = await fetch('frame.png', {cache: 'no-cache'}); if (r.ok) return await r.blob(); } catch (e) {}
+  return toBlob(makeDemo());
+}
+function placeholder(i, s) {
+  const c = cv(s.w, s.h), x = c.getContext('2d');
+  x.fillStyle = '#e7f3fc'; x.fillRect(0, 0, s.w, s.h);
+  x.fillStyle = '#9fcbe8'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = `800 ${Math.round(Math.min(s.w, s.h) * .42)}px -apple-system, Helvetica, Arial, sans-serif`;
+  x.fillText(String(i + 1), s.w / 2, s.h / 2);
+  return c;
+}
+function compose(fill) {
+  const c = cv(frame.W, frame.H), x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  frame.slots.forEach((s, i) => { const p = fill ? fill(i, s) : photos[i]; if (p) x.drawImage(p, s.x, s.y, s.w, s.h); });
+  x.drawImage(frame.img, 0, 0, frame.W, frame.H);
+  return c;
+}
+function setPageSize() {
+  const land = frame && frame.W > frame.H;
+  $('#pageSize').textContent = `@page{size:${land ? '6in 4in' : '4in 6in'};margin:0}`;
+}
+async function applyFrame(f, isDemo) {
+  frame = f; frame.demo = isDemo; setPageSize();
+  const pc = compose(placeholder);
+  $('#startSheet').src = pc.toDataURL('image/jpeg', .85);
+  const n = frame.slots.length;
+  $('#startSub').textContent = n ? '' : 'This frame has no photo windows.';
+  const tb = await toBlob(pc, 'image/jpeg', .9);
+  testFile = new File([tb], 'test-page.jpg', {type: 'image/jpeg'});
+  renderFramePreview();
+}
+
+/* ---------- camera ---------- */
+const camLive = () => stream && stream.getVideoTracks().some(t => t.readyState === 'live');
+function showErr(html) { const e = $('#err'); e.innerHTML = html; e.hidden = false; }
+async function startCam() {
+  if (camLive()) return true;
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showErr('<b>Camera unavailable.</b> Open this page from an <b>https://</b> address in Safari (for example your GitHub Pages link), not as a local file.');
+    return false;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: settings.facing, width: {ideal: 1920}, height: {ideal: 1440}}});
+    video.srcObject = stream; await video.play().catch(() => {});
+    for (let i = 0; i < 50 && !video.videoWidth; i++) await sleep(100);
+    $('#err').hidden = true; return true;
+  } catch (e) {
+    stream = null;
+    showErr('<b>Camera blocked.</b> On the iPad go to Settings › Apps › Safari › Camera and choose <b>Allow</b>, then reload this page.');
+    return false;
+  }
+}
+function stopCam() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
+
+/* ---------- sound + screen awake ---------- */
+function ensureAudio() {
+  if (!settings.sound) return;
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) {}
+}
+function beep(f, d) {
+  if (!audio || !settings.sound) return;
+  try {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.frequency.value = f; g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(t + d);
+  } catch (e) {}
+}
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+
+/* ---------- layout helpers ---------- */
+function fit(el, box, ar) {
+  const r = box.getBoundingClientRect(); let w = r.width, h = w / ar;
+  if (h > r.height) { h = r.height; w = h * ar; }
+  el.style.width = w + 'px'; el.style.height = h + 'px';
+}
+function fitAll() {
+  if (screen === 'shoot' && frame) { const s = frame.slots[cur]; fit($('#stage'), $('#stageWrap'), s.w / s.h); }
+  if (screen === 'final' && frame) fit($('#sheet'), $('#sheetWrap'), frame.W / frame.H);
+}
+addEventListener('resize', () => requestAnimationFrame(fitAll));
+function show(n) {
+  screen = n; last = Date.now();
+  document.querySelectorAll('.screen').forEach(e => e.classList.toggle('on', e.id === n));
+  requestAnimationFrame(fitAll);
+}
+document.addEventListener('pointerdown', () => last = Date.now(), true);
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+/* ---------- booth flow ---------- */
+$('#start').addEventListener('click', async e => {
+  if (e.target.closest('#gear') || busy) return;
+  if (!frame) { showErr('<b>The frame could not load here.</b> Open the booth from its <b>https://</b> link (GitHub Pages) in Safari, not from a file preview.'); return; }
+  if (!frame.slots.length) { showErr('<b>No photo windows found.</b> Press and hold the ⚙︎ button to upload a frame PNG with transparent windows.'); return; }
+  ensureAudio(); keepAwake();
+  busy = true; const ok = await startCam(); busy = false;
+  if (!ok) return;
+  photos = new Array(frame.slots.length).fill(null); cur = 0; single = false; saved = false;
+  shoot();
+});
+function renderDots() {
+  $('#dots').innerHTML = frame.slots.map((_, i) => `<i class="${photos[i] ? 'done' : ''}${i === cur ? ' cur' : ''}"></i>`).join('');
+}
+async function shoot() {
+  const n = frame.slots.length;
+  $('#step').textContent = `Photo ${cur + 1} of ${n}`;
+  video.classList.toggle('mir', settings.mirror);
+  video.hidden = false; still.hidden = true; $('#reviewBar').style.visibility = 'hidden';
+  $('#hint').textContent = 'Get ready';
+  renderDots(); show('shoot');
+  busy = true;
+  if (!(await startCam())) { busy = false; show('start'); return; }
+  await sleep(700); $('#hint').textContent = '';
+  const cd = $('#count');
+  for (let i = settings.countdown; i > 0; i--) {
+    if (screen !== 'shoot') { busy = false; return; }
+    cd.textContent = i; cd.classList.remove('pop'); void cd.offsetWidth; cd.classList.add('pop');
+    beep(660, .09); await sleep(1000);
+  }
+  cd.textContent = ''; beep(1250, .14);
+  const f = $('#flash'); f.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
+  photos[cur] = grab(frame.slots[cur]);
+  still.width = photos[cur].width; still.height = photos[cur].height;
+  still.getContext('2d').drawImage(photos[cur], 0, 0);
+  video.hidden = true; still.hidden = false;
+  const lastOne = single || photos.every(Boolean);
+  $('#keep').textContent = lastOne ? 'See my print' : 'Next';
+  $('#reviewBar').style.visibility = 'visible';
+  renderDots(); busy = false; last = Date.now();
+}
+function grab(s) {
+  const vw = video.videoWidth, vh = video.videoHeight, ar = s.w / s.h;
+  let sw = vw, sh = vw / ar; if (sh > vh) { sh = vh; sw = vh * ar; }
+  const c = cv(s.w, s.h), x = c.getContext('2d');
+  if (settings.mirror) { x.translate(c.width, 0); x.scale(-1, 1); }
+  x.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+  return c;
+}
+$('#retake').addEventListener('click', () => { if (!busy) shoot(); });
+$('#keep').addEventListener('click', () => {
+  if (busy) return;
+  if (!single) { const nxt = photos.findIndex(p => !p); if (nxt >= 0) { cur = nxt; shoot(); return; } }
+  final();
+});
+async function final() {
+  busy = true; $('#keep').textContent = 'Preparing your print…';
+  await sleep(30);
+  const c = compose();
+  finalBlob = await toBlob(c, 'image/jpeg', .93);
+  finalFile = new File([finalBlob], `photobooth-${stamp()}.jpg`, {type: 'image/jpeg'});
+  if (finalUrl) URL.revokeObjectURL(finalUrl);
+  finalUrl = URL.createObjectURL(finalBlob);
+  $('#finalImg').src = finalUrl;
+  const sheet = $('#sheet'); sheet.querySelectorAll('.hot').forEach(h => h.remove());
+  frame.slots.forEach((s, i) => {
+    const b = document.createElement('button'); b.className = 'hot'; b.setAttribute('aria-label', `Retake photo ${i + 1}`);
+    Object.assign(b.style, {left: s.x / frame.W * 100 + '%', top: s.y / frame.H * 100 + '%', width: s.w / frame.W * 100 + '%', height: s.h / frame.H * 100 + '%'});
+    b.innerHTML = '<span>Retake</span>';
+    b.addEventListener('click', () => { cur = i; single = true; saved = false; $('#printNote').hidden = true; shoot(); });
+    sheet.appendChild(b);
+  });
+  $('#printNote').hidden = true; saved = false; busy = false;
+  show('final');
+}
+
+/* ---------- printing ---------- */
+function printFile(file) {
+  if (settings.print === 'share' && navigator.canShare && navigator.canShare({files: [file]})) {
+    navigator.share({files: [file]}).catch(() => {});
+    return;
+  }
+  const u = URL.createObjectURL(file), im = $('#printImg');
+  im.onload = () => setTimeout(() => window.print(), 80);
+  im.src = u;
+}
+$('#printBtn').addEventListener('click', () => {
+  if (!finalFile) return;
+  printFile(finalFile);
+  if (!saved) { savePrint(finalBlob); saved = true; }
+  $('#printNote').hidden = false;
+});
+$('#again').addEventListener('click', () => {
+  if (!saved && finalBlob) { savePrint(finalBlob); saved = true; }
+  photos = photos.map(() => null); cur = 0; single = false; shoot();
+});
+function goStart() {
+  if (screen === 'final' && !saved && finalBlob) { savePrint(finalBlob); saved = true; }
+  $('#count').textContent = ''; show('start');
+}
+$('#done').addEventListener('click', goStart);
+setInterval(() => {
+  if (!settings.idle || busy || screen === 'start' || screen === 'setup') return;
+  if (Date.now() - last > settings.idle * 1000) goStart();
+}, 3000);
+
+/* ---------- settings (press and hold the gear) ---------- */
+let holdT = null;
+const gear = $('#gear');
+gear.addEventListener('pointerdown', e => { e.stopPropagation(); gear.classList.add('hold'); holdT = setTimeout(openSetup, 1500); });
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => gear.addEventListener(ev, () => { clearTimeout(holdT); gear.classList.remove('hold'); }));
+gear.addEventListener('click', e => e.stopPropagation());
+const OPTS = [
+  ['countdown', 'Countdown', [[3, '3 s'], [5, '5 s'], [10, '10 s']]],
+  ['facing', 'Camera', [['user', 'Front'], ['environment', 'Back']]],
+  ['mirror', 'Mirror image', [[true, 'On'], [false, 'Off']]],
+  ['print', 'Print using', [['share', 'Share sheet'], ['safari', 'Safari print']]],
+  ['idle', 'Auto reset', [[60, '1 min'], [120, '2 min'], [300, '5 min'], [0, 'Never']]],
+  ['sound', 'Beeps', [[true, 'On'], [false, 'Off']]]
+];
+function renderOpts() {
+  $('#opts').innerHTML = OPTS.map(([k, label, vals]) =>
+    `<div class="row"><span>${label}</span><div class="seg">${vals.map(([v, t], i) =>
+      `<button data-k="${k}" data-i="${i}" class="${settings[k] === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>`).join('');
+}
+$('#opts').addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]'); if (!b) return;
+  const o = OPTS.find(o => o[0] === b.dataset.k), v = o[2][+b.dataset.i][0];
+  if (o[0] === 'facing' && v !== settings.facing) stopCam();
+  settings[o[0]] = v; kvSet('settings', settings); renderOpts();
+});
+function renderFramePreview() {
+  if (!frame) return;
+  const sc = Math.min(1, 700 / Math.max(frame.W, frame.H)), c = cv(frame.W * sc, frame.H * sc), x = c.getContext('2d');
+  x.drawImage(compose(placeholder), 0, 0, c.width, c.height);
+  x.strokeStyle = '#138acf'; x.lineWidth = 4;
+  frame.slots.forEach(s => x.strokeRect(s.x * sc + 1.5, s.y * sc + 1.5, s.w * sc - 3, s.h * sc - 3));
+  $('#framePrev').src = c.toDataURL('image/jpeg', .85);
+  const n = frame.slots.length, r = frame.W / frame.H;
+  const is4R = Math.abs(r - 2 / 3) < .02 || Math.abs(r - 3 / 2) < .02;
+  const info = $('#frameInfo');
+  info.className = (!n || !is4R) ? 'bad' : '';
+  info.textContent = (frame.demo ? 'Default · ' : '') +
+    (n ? `${n} photo${n > 1 ? 's' : ''}` : 'No transparent windows. Export as PNG with see-through holes.') +
+    (is4R ? ' · 4R ✓' : ' · not 4R (2:3)');
+}
+async function renderGallery() {
+  galUrls.forEach(u => URL.revokeObjectURL(u)); galUrls = [];
+  const list = await listPrints();
+  $('#galCount').textContent = list.length ? String(list.length) : '';
+  const g = $('#gal'); g.innerHTML = '';
+  list.forEach(p => {
+    const u = URL.createObjectURL(p.blob); galUrls.push(u);
+    const b = document.createElement('button'); b.setAttribute('aria-label', 'Print again');
+    const im = document.createElement('img'); im.src = u; im.alt = ''; b.appendChild(im);
+    const file = new File([p.blob], `photobooth-${p.id}.jpg`, {type: 'image/jpeg'});
+    b.addEventListener('click', () => printFile(file));
+    g.appendChild(b);
+  });
+  exportFiles = list.map(p => new File([p.blob], `photobooth-${p.id}.jpg`, {type: 'image/jpeg'}));
+}
+let exportFiles = [];
+const showToast = t => { const g = $('#galCount'); const o = g.textContent; g.textContent = t; setTimeout(() => g.textContent = o, 2500); };
+$('#exportAll').addEventListener('click', () => {
+  if (!exportFiles.length) return;
+  if (navigator.canShare && navigator.canShare({files: exportFiles})) navigator.share({files: exportFiles}).catch(() => {});
+  else showToast('Sharing is not supported here');
+});
+let clearArmed = false;
+$('#clearAll').addEventListener('click', async e => {
+  if (!clearArmed) { clearArmed = true; e.target.textContent = 'Tap again to delete'; setTimeout(() => { clearArmed = false; e.target.textContent = 'Delete all'; }, 3000); return; }
+  clearArmed = false; e.target.textContent = 'Delete all';
+  await tx('prints', 'readwrite', s => s.clear()).catch(() => {}); renderGallery();
+});
+function openSetup() { gear.classList.remove('hold'); renderOpts(); renderFramePreview(); renderGallery(); show('setup'); }
+$('#closeSetup').addEventListener('click', () => show('start'));
+$('#frameFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const blob = new Blob([await f.arrayBuffer()], {type: f.type || 'image/png'});
+    const fr = await loadFrame(blob);
+    await applyFrame(fr, false);
+    if (fr.slots.length) kvSet('frame', fr.blob);
+  } catch (err) { const i = $('#frameInfo'); i.className = 'bad'; i.textContent = 'Use a PNG image.'; }
+});
+$('#demoFrame').addEventListener('click', async () => { kvDel('frame'); applyFrame(await loadFrame(await defaultFrameBlob()), true); });
+$('#testPrint').addEventListener('click', () => { if (testFile) printFile(testFile); });
+
+/* ---------- boot ---------- */
+(async () => {
+  try { const s = await kvGet('settings'); if (s) settings = {...DEF, ...s}; } catch (e) {}
+  let fb; try { fb = await kvGet('frame'); } catch (e) {}
+  try { await applyFrame(await loadFrame(fb || await defaultFrameBlob()), !fb); }
+  catch (e) { try { await applyFrame(await loadFrame(await toBlob(makeDemo())), true); } catch (e2) { $('#startSub').textContent = 'Open this from its https:// link.'; } }
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+}
+</script>
 </body>
 </html>

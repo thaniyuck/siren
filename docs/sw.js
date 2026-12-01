@@ -1,32 +1,15 @@
-// Offline cache: after the first visit the viewer opens with no signal.
-// The patient data is in the URL fragment, which is never part of a request,
-// so nothing patient-related is ever cached or sent. Bump CACHE on each release.
-const CACHE = "siren-qr-v5";
-const FILES = ["./", "index.html", "app.js", "decode.js", "style.css", "icon.svg", "logo.svg", "logo-dark.svg",
-  "fonts/plus-jakarta-sans-latin-wght-normal.woff2", "manifest.webmanifest"];
-
-self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+// SIREN Photobooth offline cache. Scope is /siren/photobooth/ only and it uses its own cache,
+// so it never touches the SIREN QR viewer. Network first, cached copy if the Wi-Fi drops.
+const CACHE = 'siren-photobooth-v1';
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(['./', './index.html', './frame.png', './manifest.webmanifest', './icon-180.png'].map(f => c.add(f).catch(() => {})))).then(() => self.skipWaiting()));
 });
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
-});
-
-// Network first (so fixes reach phones), cache when offline.
-self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET" || new URL(event.request.url).origin !== location.origin) return;
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE).then((c) => c.put(event.request, copy));
-        return response;
-      })
-      .catch(() => caches.match(event.request, { ignoreSearch: true }).then((hit) => hit || caches.match("index.html"))),
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(
+    fetch(e.request)
+      .then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
+      .catch(() => caches.open(CACHE).then(c => c.match(e.request, {ignoreSearch: true}).then(r => r || c.match('./index.html'))))
   );
 });

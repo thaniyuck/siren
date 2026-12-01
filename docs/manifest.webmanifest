@@ -1,12 +1,13 @@
 {
-  "name": "SIREN ringkasan pasien",
-  "short_name": "SIREN",
+  "name": "SIREN Photobooth",
+  "short_name": "Photobooth",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f1f5f8",
-  "theme_color": "#0b2a45",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "icons": [
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
   ]
 }
